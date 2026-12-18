@@ -42,6 +42,8 @@ body:before{filter:blur(16px) brightness(.5)}
 #grid img{display:block;width:100%;aspect-ratio:2/3;margin-bottom:7px}
 #look img{max-height:77vh;touch-action:pan-y pinch-zoom}
 #caption{margin:4px 0;color:#e7f4f2}
+nav[hidden],#chapter[hidden]{display:none}
+#finished button:last-child{flex-grow:2}
 </style>
 <style>
 #cover{position:fixed;inset:0;z-index:20;isolation:isolate;background:#061013;color:#e7efea;overflow:auto}
@@ -75,7 +77,8 @@ body.home{overflow:hidden}body.home main{visibility:hidden}
 <section><div id="mobile"><span>谁还没下班<em>？</em></span><small>03:33</small></div>
 <header><div><div class="mono" id="level"></div><h2 id="name"></h2></div><div class="row"><button id="sound" aria-label="音效"></button><button id="menu" aria-label="关卡与玩法"></button></div></header>
 <div id="board"></div>
-<nav><button id="undo">撤销</button><button id="shuffle">打乱</button><button id="hint">提示</button></nav>
+<nav id="tools"><button id="undo">撤销</button><button id="shuffle">打乱</button><button id="hint">提示</button></nav>
+<nav id="finished" hidden><button id="again">再拼一次</button><button id="chapter">本关故事</button><button id="next">下一关　→</button></nav>
 <footer><span id="guide">点两块或拖动交换，拼对自动合并</span><span id="steps"></span></footer></section></main>
 <dialog id="box"></dialog><dialog id="look"><img alt="完整插画"><div class="row"><button id="prevPic">上一张</button><button id="backGrid">回到画廊</button><button id="nextPic">下一张</button></div><p id="caption"></p></dialog><input id="file" type="file" accept="image/*" hidden><div id="tip" hidden></div>
 <script>
@@ -393,25 +396,27 @@ function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{saveOK=
 const icons={menu:'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',undo:'M8 5l-6 6 6 6M3 11h11q7 0 7 9',shuffle:'M3 6h3C12 6 12 18 18 18h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',hint:'M9 18h6c0-4 4-4 4-9a7 7 0 1 0-14 0c0 5 4 5 4 9M10 22h4'};
 const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
 for(const [id,d] of Object.entries(icons))$(id).insertAdjacentHTML('afterbegin',svg(d));
-let game,i,src,ac,winTimer,last,toastTimer;
+let game,i,src,ac,last,toastTimer;
 function audioUI(){$('sound').innerHTML=svg('M3 9h4l6-5v16l-6-5H3z'+(data.sound?'M16 8q4 4 0 8M19 5q7 7 0 14':'M17 10l5 5m0-5-5 5'));$('sound').setAttribute('aria-pressed',data.sound)}
 function tone(f){if(!data.sound)return;try{ac??=new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.075;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.32);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.34)}catch{}}
 $('sound').onclick=()=>{data.sound=!data.sound;audioUI();tone(440);save()};audioUI();
 function toast(s){clearTimeout(toastTimer);$('tip').textContent=s;$('tip').hidden=false;toastTimer=setTimeout(()=>$('tip').hidden=true,2100)}
 function modal(title,html){box.innerHTML='<div class="row"><h3>'+title+'</h3><button id="close" aria-label="关闭">✕</button></div>'+html;$('close').onclick=()=>box.close();if(!box.open)box.showModal()}
 function start(k,fresh=false){
- clearTimeout(winTimer);$("cover").hidden=true;document.body.classList.remove("home");box.close();look.close();game?.destroy();i=k;src=art[i];const [name,n,line]=scenes[i],custom=i===10;
+ $("cover").hidden=true;document.body.classList.remove("home");box.close();look.close();game?.destroy();i=k;src=art[i];const [name,n,line]=scenes[i],custom=i===10;
  if(!custom){data.level=i;data.adjusted=false;if(fresh)delete data.states[i];save()}
  $('number').textContent=custom?'自选':pad(i+1);$('story').textContent=line;
  $('level').textContent=(custom?'自选图片':pad(i+1)+' / 10')+' · '+({4:'普通 ',5:'挑战 ',6:'困难 '}[n])+n*n+' 块';
  $('name').textContent=name;document.body.style.setProperty('--bg','url("'+art[9]+'")');
  last=null;
  function update(s){
- $('hint').innerHTML=s.won?(i===10?'选关':i===9?'结尾':'下一关'):svg(icons.hint)+'提示';
- $('hint').onclick=()=>s.won?(i===10?menu():i===9?ending():start(i+1)):game.hint();
+ $('tools').hidden=s.won;
+ $('finished').hidden=!s.won;
+ $('chapter').hidden=i>=9;
+ $('next').textContent=i===10?'返回关卡':i===9?'查看结尾　→':'下一关　→';
  $('guide').textContent=s.won?'拼合完成':'点两块或拖动交换，拼对自动合并';
  $('steps').textContent=s.moves+' 步';$('undo').disabled=!s.canUndo||s.won;$('shuffle').disabled=s.won;
- if(last&&last.groups===1&&!s.won)clearTimeout(winTimer);if(last&&s.moves>last.moves)tone(s.groups<last.groups?494:180);
+ if(last&&s.moves>last.moves)tone(s.groups<last.groups?494:180);
  last={moves:s.moves,groups:s.groups};
  if(!custom){data.states[i]=s;save()}
  }
@@ -421,9 +426,20 @@ function start(k,fresh=false){
 function won(){
  const moves=game.getState().moves;
  if(i<10){data.best[i]=Math.min(Number.isInteger(data.best[i])?data.best[i]:Infinity,moves);data.open=Math.max(data.open,Math.min(9,i+1));delete data.states[i];data.level=Math.min(i+1,9);save()}
- tone(523);setTimeout(()=>tone(784),160);winTimer=setTimeout(()=>{look.close();if(i===9)return ending();modal('拼合完成 · '+scenes[i][0],'<p style="white-space:pre-line">'+scenes[i][2]+'<br>'+scenes[i][3]+'</p><p class="mono">本次 '+moves+' 步'+(i<10?'　最佳 '+data.best[i]+' 步':'')+'</p><div class="row"><button id="again">再拼一次</button><button class="primary" id="next">'+(i===10?'返回关卡':'下一关　→')+'</button></div>');$('again').onclick=()=>start(i,true);$('next').onclick=()=>i===10?menu():start(i+1)},650)
+ tone(523);setTimeout(()=>tone(784),160);
+ $('guide').textContent=i<10?'✓ 拼合完成　·　最佳 '+data.best[i]+' 步':'✓ 拼合完成';
 }
-function menu(){if(i===9&&last?.groups===1&&$('cover').hidden)return ending();clearTimeout(winTimer);
+$('again').onclick=()=>start(i,true);
+$('chapter').onclick=()=>{
+ if(i>=9||last?.groups!==1)return;
+ modal(scenes[i][0],'<p>'+scenes[i][2]+'</p><p>'+scenes[i][3]+'</p><button class="primary" id="returnPic" style="width:100%">返回完整插画</button>');
+ $('returnPic').onclick=()=>box.close()
+};
+$('next').onclick=()=>{
+ if(last?.groups!==1)return;
+ if(i===10)menu();else if(i===9)ending();else start(i+1)
+};
+function menu(){
  modal('夜班记录','<p>点两块或拖动交换。位置相邻且拼对的碎片会自动合并，整组一起移动。提示可以帮你拼图。</p><div id="list"></div><button id="home" style="width:100%;margin-bottom:10px">返回封面</button><div class="row"><small>'+(saveOK?'本机自动存档':'当前无法存档')+'</small><button id="pick">＋ 自选图片</button></div>');
  $("home").onclick=home; scenes.forEach(([name,n],k)=>{let b=document.createElement('button');b.disabled=k>data.open&&k<10;b.className=i===k?'active':'';b.innerHTML=(k===10?'':pad(k+1)+' ')+(b.disabled?'未解锁':name)+'<small>'+(k===10?'仅本次有效':data.best[k]==='旧版'?'✓ 已通关 · '+n*n+' 块':data.best[k]!=null?'✓ 最佳 '+data.best[k]+' 步':n*n+' 块'+(data.states[k]?.moves?' · 继续':''))+'</small>';b.onclick=()=>{if($("cover").hidden&&i===k&&last.groups!==1)box.close();else start(k)};$('list').append(b)});
  $('pick').onclick=()=>$('file').click()
@@ -435,7 +451,7 @@ $('shuffle').onclick=()=>{modal('重新打乱？','<p>本关会从零步重新�
 $('file').onchange=e=>{let f=e.target.files[0];if(!f)return;e.target.value='';const img=new Image(),url=URL.createObjectURL(f);img.onload=()=>{const c=document.createElement('canvas');c.width=800;c.height=1200;let w=Math.min(img.width,img.height*2/3),h=w*1.5;c.getContext('2d').drawImage(img,(img.width-w)/2,(img.height-h)/2,w,h,0,0,800,1200);URL.revokeObjectURL(url);art[10]=c.toDataURL('image/jpeg',.92);scenes[10]=['自选图片',4,'自选图仅本次有效。','拼图已完成。'];start(10)};img.onerror=()=>{URL.revokeObjectURL(url);box.close();toast('图片无法读取，请换一张')};img.src=url};
 function complete(){return scenes.slice(0,10).every((_,k)=>data.best[k]!=null)}
 function ending(){
- clearTimeout(winTimer);
+ 
  if(!complete()){home();return}
  box.innerHTML='<div class="farewell"><small>10 / 10　·　全关完成</small><p>门禁响了最后一声。<br>楼里还剩 0 人。</p><h2>祝大家早点下班。</h2><p>关好灯，路上小心。<br>今晚，谁也不用留下。</p><div class="row"><button id="leave">返回封面</button><button class="primary" id="reward">查看全部原图　→</button></div></div>';
  $('leave').onclick=home;$('reward').onclick=()=>{home();gallery()};
@@ -465,7 +481,7 @@ function picture(k){
 $('backGrid').onclick=()=>look.close();
 $('album').onclick=gallery;
 function home(){
- clearTimeout(winTimer);box.close();document.body.classList.add("home");$('cover').hidden=false;
+ box.close();document.body.classList.add("home");$('cover').hidden=false;
  $('cover').style.setProperty('--door','url('+art[9]+')');
  const done=Object.keys(data.best).length;
  $('album').hidden=!complete();
@@ -474,9 +490,11 @@ function home(){
 }
 $('begin').onclick=()=>start(Object.keys(data.best).length===10&&!data.states[data.level]?0:data.level);
 $('choose').onclick=menu;
-$('rules').onclick=()=>{modal('游戏规则','<p>01　点选两块或把一块拖到另一块上，交换位置。</p><p>02　上下左右拼对后会自动合并。拖动其中一块，整组都会跟着移动。</p><p>03　拼出完整插画就能解锁下一关。十关由 16、25、36 块交替组成，没有倒计时。</p><p>卡住时可用提示让一组归位。十关全部拼完，封面会解锁原图画廊。进度保存在当前浏览器，自选图片仅本次有效。</p><button class="primary" id="ok" style="width:100%">知道了</button>');$('ok').onclick=()=>box.close()};
+$('rules').onclick=()=>{modal('游戏规则','<p>01　点选两块或把一块拖到另一块上，交换位置。</p><p>02　上下左右拼对后会自动合并。拖动其中一块，整组都会跟着移动。</p><p>03　拼完可停留欣赏整张图，点「下一关」继续。十关由 16、25、36 块交替组成，没有倒计时。</p><p>卡住时可用提示让一组归位。十关全部拼完，封面会解锁原图画廊。进度保存在当前浏览器，自选图片仅本次有效。</p><button class="primary" id="ok" style="width:100%">知道了</button>');$('ok').onclick=()=>box.close()};
 home();
 </script></html>
+
+
 
 
 
